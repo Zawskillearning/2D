@@ -1,0 +1,61 @@
+name: Build 2D Myanmar APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "main" ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Generate Android project
+        run: flutter create --project-name two_d_myanmar --platforms android android_build
+      - name: Copy app files
+        run: |
+          cp pubspec.yaml android_build/pubspec.yaml
+          rm -rf android_build/lib
+          cp -r lib android_build/lib
+          cp -r assets android_build/assets
+      - name: App name
+        run: sed -i 's/android:label="[^"]*"/android:label="2D Myanmar"/' android_build/android/app/src/main/AndroidManifest.xml
+      - name: Add Android permissions
+        run: |
+          M=android_build/android/app/src/main/AndroidManifest.xml
+          sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <application|' $M
+          grep -n "uses-permission" $M
+      - name: Enable core library desugaring
+        working-directory: android_build/android/app
+        run: |
+          if [ -f build.gradle.kts ]; then
+            sed -i 's/compileOptions {/compileOptions {\n        isCoreLibraryDesugaringEnabled = true/' build.gradle.kts
+            printf '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n' >> build.gradle.kts
+          else
+            sed -i 's/compileOptions {/compileOptions {\n        coreLibraryDesugaringEnabled true/' build.gradle
+            printf '\ndependencies {\n    coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.1.4"\n}\n' >> build.gradle
+          fi
+      - name: Install packages
+        working-directory: android_build
+        run: flutter pub get
+      - name: Analyze (informational)
+        working-directory: android_build
+        continue-on-error: true
+        run: flutter analyze --no-fatal-infos
+      - name: Generate app icon
+        working-directory: android_build
+        run: dart run flutter_launcher_icons
+      - name: Build release APK
+        working-directory: android_build
+        run: flutter build apk --release
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: 2d-myanmar-release-apk
+          path: android_build/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
