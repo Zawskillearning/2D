@@ -22,6 +22,16 @@ jobs:
           cp pubspec.yaml android_build/pubspec.yaml
           rm -rf android_build/lib
           cp -r lib android_build/lib
+      - name: Enable core library desugaring
+        working-directory: android_build/android/app
+        run: |
+          if [ -f build.gradle.kts ]; then
+            sed -i 's/compileOptions {/compileOptions {\n        isCoreLibraryDesugaringEnabled = true/' build.gradle.kts
+            printf '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n' >> build.gradle.kts
+          else
+            sed -i 's/compileOptions {/compileOptions {\n        coreLibraryDesugaringEnabled true/' build.gradle
+            printf '\ndependencies {\n    coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.1.4"\n}\n' >> build.gradle
+          fi
       - name: Install packages
         working-directory: android_build
         run: flutter pub get
@@ -34,4 +44,3 @@ jobs:
           name: 2d-myanmar-release-apk
           path: android_build/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
-          
